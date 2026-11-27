@@ -5,6 +5,7 @@ export type QuestionMapping = {
   question: string;
   guidance: string;
   groupNumber?: string;
+  stationNumber?: string;
   clarification?: string;
 };
 
@@ -36,8 +37,30 @@ function personGroupMapping(personName: string): QuestionMapping {
   };
 }
 
+function stationMapping(stationNumber: string): QuestionMapping {
+  return {
+    cacheKey: `game-station-${stationNumber}-v1`,
+    question: `Explain how to play station ${stationNumber}.`,
+    guidance: "Use the dedicated station overview page and preserve its location, objective, rules, and scoring accurately.",
+    stationNumber,
+  };
+}
+
 export function mapHandbookQuestion(question: string, previousAnswer?: string): QuestionMapping | null {
   const normalized = question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const stationMatch = normalized.match(/\bstation\s*([1-4])\b/)?.[1];
+  const namedStation = /\bpotions? lab\b/.test(normalized) ? "2"
+    : /\bowl post(?: express)?\b/.test(normalized) ? "3"
+      : /\bchamber of shadows\b/.test(normalized) ? "4"
+        : undefined;
+  const stationScheduleQuestion = /\b(schedule|timetable|timesheet|timing|timeline|what time|when)\b/.test(normalized);
+  const stationQuestion = Boolean(stationMatch || namedStation)
+    && !stationScheduleQuestion
+    && (/\b(how to play|how do i play|gameplay|rules|what happens|explain|tell me about|what is)\b/.test(normalized)
+      || normalized === `station ${stationMatch}`
+      || Boolean(namedStation));
+  if (stationQuestion) return stationMapping(stationMatch ?? namedStation!);
+
   const isGroupPromptReply = previousAnswer?.toLowerCase().includes("reply with your name exactly as it appears in the handbook");
   const groupNumber = normalized.match(/\b(?:group|g)\s*([1-4])\b/)?.[1];
   const groupIntent = /\b(group|groups|roster|house|team|my group|in my group|who is in|who s in|members)\b/.test(normalized);

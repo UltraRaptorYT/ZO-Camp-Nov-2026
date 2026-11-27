@@ -14,6 +14,8 @@
     "render:handbook": "tsx scripts/render-handbook.ts",
     "index:handbook": "tsx scripts/index-handbook.ts",
     "bot:configure": "tsx scripts/configure-telegram.ts",
+    "test": "tsx --test tests/retrieval.test.ts",
+    "pretest": "npm run render:handbook",
     "pretypecheck": "npm run render:handbook",
     "typecheck": "tsc --noEmit"
   },

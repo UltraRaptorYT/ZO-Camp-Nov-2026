@@ -47,6 +47,14 @@ export async function sendPlainText(chatId: number, text: string): Promise<void>
   await telegramCall("sendMessage", { chat_id: chatId, text });
 }
 
+export async function sendDocument(chatId: number, documentUrl: string, caption?: string): Promise<void> {
+  await telegramCall("sendDocument", {
+    chat_id: chatId,
+    document: documentUrl,
+    ...(caption ? { caption: telegramHtml(caption), parse_mode: "HTML" } : {}),
+  });
+}
+
 export type InlineKeyboard = { inline_keyboard: Array<Array<{ text: string; callback_data?: string; url?: string }>> };
 
 export async function sendMenuText(chatId: number, text: string, replyMarkup: InlineKeyboard): Promise<void> {

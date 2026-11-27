@@ -6,4 +6,5 @@ tsconfig.tsbuildinfo
 .handbook-index.json
 public/handbook-pages/
 lib/handbook-pages.generated.ts
+lib/handbook-search.generated.ts
 !.env.example

@@ -2,8 +2,10 @@ import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { answerFromHandbook } from "@/lib/answer";
 import { requiredEnv } from "@/lib/config";
+import { claimTelegramUpdate } from "@/lib/telegram-update-dedup";
 import {
   answerCallbackQuery,
+  sendDocument,
   sendMenuText,
   sendPageImage,
   sendPlainText,
@@ -25,9 +27,11 @@ type TelegramMessage = {
 type TelegramCallbackQuery = {
   id: string;
   data?: string;
+  from?: { id: number; first_name?: string; last_name?: string; username?: string };
   message?: TelegramMessage;
 };
 type TelegramUpdate = {
+  update_id?: number;
   message?: TelegramMessage;
   callback_query?: TelegramCallbackQuery;
 };
@@ -49,7 +53,7 @@ function menuKeyboard(): InlineKeyboard {
     [{ text: "Ask your own question", callback_data: "menu:ask" }],
     [{ text: "Who's in my group?", callback_data: "menu:group" }],
     [{ text: "Break down camp timings", callback_data: "menu:schedule" }],
-    [{ text: "Download handbook PDF", url: downloadHandbookUrl() }],
+    [{ text: "Download handbook PDF", callback_data: "download:handbook" }],
   ] };
 }
 
@@ -57,7 +61,7 @@ function answerKeyboard(): InlineKeyboard {
   return { inline_keyboard: [[
     { text: "Choose a station", callback_data: "menu:stations" },
     { text: "Ask a question", callback_data: "menu:ask" },
-  ], [{ text: "Find my group", callback_data: "menu:group" }, { text: "Camp timings", callback_data: "menu:schedule" }], [{ text: "Download handbook PDF", url: downloadHandbookUrl() }]] };
+  ], [{ text: "Find my group", callback_data: "menu:group" }, { text: "Camp timings", callback_data: "menu:schedule" }], [{ text: "Download handbook PDF", callback_data: "download:handbook" }]] };
 }
 
 function scheduleKeyboard(): InlineKeyboard {
@@ -69,7 +73,7 @@ function scheduleKeyboard(): InlineKeyboard {
       { text: "Day 3 - 29 Nov", callback_data: "schedule:day3" },
     ],
     [{ text: "Choose a station", callback_data: "menu:stations" }],
-    [{ text: "Download handbook PDF", url: downloadHandbookUrl() }],
+    [{ text: "Download handbook PDF", callback_data: "download:handbook" }],
   ] };
 }
 
@@ -84,7 +88,7 @@ function groupKeyboard(): InlineKeyboard {
       { text: "Group 4 - Ravenclaw", callback_data: "group:4" },
     ],
     [{ text: "Find me by name", callback_data: "group:byname" }],
-    [{ text: "Download handbook PDF", url: downloadHandbookUrl() }],
+    [{ text: "Download handbook PDF", callback_data: "download:handbook" }],
   ] };
 }
 
@@ -166,6 +170,56 @@ function logIncomingMessage(message: TelegramMessage, chatId: number, text: stri
   });
 }
 
+function buttonLabel(data: string | undefined): string {
+  if (!data) return "Unknown button";
+  const labels: Record<string, string> = {
+    "menu:stations": "Choose a station",
+    "menu:ask": "Ask your own question",
+    "menu:group": "Who's in my group?",
+    "menu:schedule": "Break down camp timings",
+    "group:byname": "Find me by name",
+    "schedule:full": "Full schedule",
+    "schedule:day1": "Day 1 schedule",
+    "schedule:day2": "Day 2 schedule",
+    "schedule:day3": "Day 3 schedule",
+    "question:station1": "Station 1 - Wizarding Race",
+    "question:station2": "Station 2 - Potions Lab",
+    "question:station3": "Station 3 - Owl Post",
+    "question:station4": "Station 4 - Chamber",
+    "download:handbook": "Download handbook PDF",
+  };
+  if (labels[data]) return labels[data];
+  if (/^group:[1-4]$/.test(data)) return `Group ${data.slice(-1)}`;
+  return data.slice(0, 100);
+}
+
+function logButtonPress(callback: TelegramCallbackQuery, chatId: number): void {
+  const configuredAdminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
+  if (!configuredAdminChatId || !/^-?\d+$/.test(configuredAdminChatId)) return;
+
+  const adminChatId = Number(configuredAdminChatId);
+  if (!Number.isSafeInteger(adminChatId)) return;
+
+  const sender = callback.from;
+  const name = [sender?.first_name, sender?.last_name].filter(Boolean).join(" ") || "Unknown name";
+  const username = sender?.username ? `@${sender.username}` : "no username";
+  const timestamp = new Intl.DateTimeFormat("en-SG", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+    timeZone: "Asia/Singapore",
+  }).format(new Date());
+  const entry = [
+    "Telegram button press",
+    `Time (Singapore): ${timestamp}`,
+    `From: ${name} (${username})`,
+    `Telegram user ID: ${sender?.id ?? chatId}`,
+    `Chat ID: ${chatId}`,
+    `Button: ${buttonLabel(callback.data)}`,
+  ].join("\n");
+
+  after(() => sendPlainText(adminChatId, entry).catch(() => undefined));
+}
+
 async function answerQuestion(chatId: number, question: string, previousAnswer?: string): Promise<void> {
   // Telegram's typing indicator and Gemini's retrieval can run together. Waiting
   // for sendChatAction first added a full network round trip to every question.
@@ -200,6 +254,10 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
   }
 
+  if (typeof update.update_id === "number" && !await claimTelegramUpdate(update.update_id)) {
+    return Response.json({ ok: true, duplicate: true });
+  }
+
   const callback = update.callback_query;
   if (callback) {
     const chat = callback.message?.chat;
@@ -208,8 +266,15 @@ export async function POST(request: Request) {
       return Response.json({ ok: true });
     }
 
+    logButtonPress(callback, chat.id);
     await answerCallbackQuery(callback.id);
-    if (callback.data === "menu:stations") {
+    if (callback.data === "download:handbook") {
+      try {
+        await sendDocument(chat.id, downloadHandbookUrl(), "ZO Nov'26 Camp Handbook PDF");
+      } catch {
+        await sendText(chat.id, `Download the handbook PDF: ${downloadHandbookUrl()}`);
+      }
+    } else if (callback.data === "menu:stations") {
       await sendStationMenu(chat.id);
     } else if (callback.data === "menu:group") {
       await sendMenuText(chat.id, "The handbook has four group rosters. Choose your group, or tap 'Find me by name' if you are not sure.", groupKeyboard());

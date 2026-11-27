@@ -13,6 +13,8 @@ The homepage provides a direct download of the original public PDF. The bot cach
 
 The indexing command uses `gemini-embedding-2`. Re-running it with unchanged files skips re-uploading; changed or removed handbook documents are replaced in the configured store. Give each file a unique filename. PDF screenshots are full page images generated under `public/handbook-pages/`.
 
+The renderer also builds a local search index with one chunk per PDF page and heading/section chunks for TXT/Markdown. At question time, BM25 keyword retrieval and heading matches are fused with Reciprocal Rank Fusion, then relevant page excerpts are supplied alongside Gemini File Search. Query complexity adjusts local context and File Search depth. Explicitly marked answer-key and instructor-manual pages are excluded from the local index. Station and group lookups use page-verified handbook data directly so they do not depend on semantic retrieval quality.
+
 ## Vercel deployment
 
 Set these project environment variables in Vercel for the Production environment:
@@ -22,7 +24,7 @@ Set these project environment variables in Vercel for the Production environment
 - `GEMINI_FILE_SEARCH_STORE` (printed by `npm run index:handbook`)
 - `TELEGRAM_TOKEN`
 - `TELEGRAM_WEBHOOK_SECRET`
-- `TELEGRAM_ADMIN_CHAT_ID` (optional; receives private message logs)
+- `TELEGRAM_ADMIN_CHAT_ID` (optional; receives private message and button press logs)
 - `APP_URL` (the deployed origin, such as `https://your-project.vercel.app`)
 
 Deploy the project, then run `npm run bot:configure` with the same values in `.env.local` and `APP_URL` set to the production origin. This registers `/api/telegram/webhook` with Telegram and configures the secret header.
@@ -40,5 +42,6 @@ The original handbook PDF remains publicly downloadable from `public/`. Page JPE
 - Add or update handbook files in `handbook/` or `public/`, then run `npm run index:handbook` and deploy. The command updates the configured Gemini store and refreshes the local index manifest.
 - Preview images are full PDF pages named by one-based PDF page number. The visible printed page number may differ.
 - `/start` and `/help` show the inline station menu. Questions with no cited page receive a no-evidence answer and no screenshot.
-- To receive a private log of each private-chat text message, start the bot as the admin, send `/id`, then set the returned ID as `TELEGRAM_ADMIN_CHAT_ID` in `.env.local` and Vercel. Redeploy after setting the Vercel variable. Logs include the sender's display name, username (if available), Telegram user ID, Singapore time, and message text.
+- To receive private-chat activity logs, start the bot as the admin, send `/id`, then set the returned ID as `TELEGRAM_ADMIN_CHAT_ID` in `.env.local` and Vercel. Redeploy after setting the Vercel variable. Logs include each text message and inline button press, with the sender's display name, username (if available), Telegram user ID, Singapore time, and the message text or button label.
 - Check Vercel function logs and compare Telegram round-trip times after deployment. Gemini free-tier quotas and model availability are subject to change.
+- Run `npm test` to check station citations, local retrieval page recall on representative questions, irrelevant-query filtering, restricted answer-key exclusion, and Telegram update deduplication.
