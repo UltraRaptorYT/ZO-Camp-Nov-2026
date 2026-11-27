@@ -1,0 +1,9 @@
+export function requiredEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+export function appBaseUrl(): URL {
+  return new URL(requiredEnv("APP_URL"));
+}

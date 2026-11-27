@@ -1,0 +1,40 @@
+{
+  "name": "handbook-telegram-bot",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "predev": "npm run render:handbook",
+    "build": "next build",
+    "prebuild": "npm run render:handbook",
+    "start": "next start",
+    "render:handbook": "tsx scripts/render-handbook.ts",
+    "index:handbook": "tsx scripts/index-handbook.ts",
+    "bot:configure": "tsx scripts/configure-telegram.ts",
+    "pretypecheck": "npm run render:handbook",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@napi-rs/canvas": "^1.2.1",
+    "@vercel/functions": "^3.11.4",
+    "dotenv": "^18.0.10",
+    "next": "^16.4.6",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "protobufjs@7.6.6": true
+  }
+}

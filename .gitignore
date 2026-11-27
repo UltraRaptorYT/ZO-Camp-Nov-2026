@@ -1,0 +1,9 @@
+.env*
+node_modules/
+.next/
+out/
+tsconfig.tsbuildinfo
+.handbook-index.json
+public/handbook-pages/
+lib/handbook-pages.generated.ts
+!.env.example
