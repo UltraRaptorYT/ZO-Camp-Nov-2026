@@ -45,6 +45,7 @@ function menuKeyboard(): InlineKeyboard {
     ],
     [{ text: "Ask your own question", callback_data: "menu:ask" }],
     [{ text: "Who's in my group?", callback_data: "menu:group" }],
+    [{ text: "Break down camp timings", callback_data: "menu:schedule" }],
     [{ text: "Download handbook PDF", url: downloadHandbookUrl() }],
   ] };
 }
@@ -53,7 +54,20 @@ function answerKeyboard(): InlineKeyboard {
   return { inline_keyboard: [[
     { text: "Choose a station", callback_data: "menu:stations" },
     { text: "Ask a question", callback_data: "menu:ask" },
-  ], [{ text: "Find my group", callback_data: "menu:group" }], [{ text: "Download handbook PDF", url: downloadHandbookUrl() }]] };
+  ], [{ text: "Find my group", callback_data: "menu:group" }, { text: "Camp timings", callback_data: "menu:schedule" }], [{ text: "Download handbook PDF", url: downloadHandbookUrl() }]] };
+}
+
+function scheduleKeyboard(): InlineKeyboard {
+  return { inline_keyboard: [
+    [{ text: "Full schedule", callback_data: "schedule:full" }],
+    [
+      { text: "Day 1 - 27 Nov", callback_data: "schedule:day1" },
+      { text: "Day 2 - 28 Nov", callback_data: "schedule:day2" },
+      { text: "Day 3 - 29 Nov", callback_data: "schedule:day3" },
+    ],
+    [{ text: "Choose a station", callback_data: "menu:stations" }],
+    [{ text: "Download handbook PDF", url: downloadHandbookUrl() }],
+  ] };
 }
 
 function groupKeyboard(): InlineKeyboard {
@@ -92,10 +106,36 @@ async function sendStationMenu(chatId: number): Promise<void> {
   await sendMenuText(chatId, "Choose a station, or type any question about the handbook:", menuKeyboard());
 }
 
+function splitTelegramText(text: string, maxLength = 3600): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  for (const line of text.split("\n")) {
+    if (line.length > maxLength) {
+      if (current) chunks.push(current);
+      current = "";
+      for (let offset = 0; offset < line.length; offset += maxLength) {
+        chunks.push(line.slice(offset, offset + maxLength));
+      }
+      continue;
+    }
+    const next = current ? `${current}\n${line}` : line;
+    if (next.length > maxLength) {
+      chunks.push(current);
+      current = line;
+    } else {
+      current = next;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.length > 0 ? chunks : [""];
+}
+
 async function answerQuestion(chatId: number, question: string, previousAnswer?: string): Promise<void> {
   await sendTyping(chatId).catch(() => undefined);
   const answer = await answerFromHandbook(question.slice(0, 2000), previousAnswer);
-  await sendMenuText(chatId, answer.text.slice(0, 3900), answerKeyboard());
+  const answerChunks = splitTelegramText(answer.text);
+  for (const chunk of answerChunks.slice(0, -1)) await sendText(chatId, chunk);
+  await sendMenuText(chatId, answerChunks.at(-1) ?? answer.text, answerKeyboard());
   for (const citation of answer.citations) {
     if (!citation.pageNumber) continue;
     await sendPageImage(chatId, citation.fileName, citation.pageNumber, `${citation.fileName} - PDF page ${citation.pageNumber}`)
@@ -135,6 +175,8 @@ export async function POST(request: Request) {
       await sendStationMenu(chat.id);
     } else if (callback.data === "menu:group") {
       await sendMenuText(chat.id, "The handbook has four group rosters. Choose your group, or tap 'Find me by name' if you are not sure.", groupKeyboard());
+    } else if (callback.data === "menu:schedule") {
+      await sendMenuText(chat.id, "Choose a schedule breakdown:", scheduleKeyboard());
     } else if (callback.data === "menu:ask") {
       await sendText(chat.id, "Type your question about the camp handbook. For a follow-up, reply to one of my answers.");
     } else if (callback.data === "group:byname") {
@@ -144,6 +186,22 @@ export async function POST(request: Request) {
       if (/^[1-4]$/.test(groupNumber)) {
         try {
           await answerQuestion(chat.id, `Who is in group ${groupNumber}?`);
+        } catch {
+          await sendText(chat.id, "Sorry, I could not search the handbook just now. Please try again shortly.");
+        }
+      }
+    } else if (callback.data?.startsWith("schedule:")) {
+      const day = callback.data.slice("schedule:".length);
+      const scheduleQuestions: Record<string, string> = {
+        full: "Break down the full camp schedule timings.",
+        day1: "Break down the camp schedule timings for Day 1.",
+        day2: "Break down the camp schedule timings for Day 2.",
+        day3: "Break down the camp schedule timings for Day 3.",
+      };
+      const question = scheduleQuestions[day];
+      if (question) {
+        try {
+          await answerQuestion(chat.id, question);
         } catch {
           await sendText(chat.id, "Sorry, I could not search the handbook just now. Please try again shortly.");
         }
@@ -173,7 +231,7 @@ export async function POST(request: Request) {
   if (!chat || chat.type !== "private" || !text) return Response.json({ ok: true });
 
   if (isCommand(text, "start") || isCommand(text, "help") || isGreeting(text)) {
-    await sendMenuText(chat.id, "Hello! This is the ZO Camp 2026 Nov Telegram bot. I can help you find information in the camp handbook. Tap a station, look up your group, or ask your own question.", menuKeyboard());
+    await sendMenuText(chat.id, "Hello! This is the ZO Camp 2026 Nov Telegram bot. I can help you find information in the camp handbook. Tap a station, look up your group, break down the camp timings, or ask your own question.", menuKeyboard());
     return Response.json({ ok: true });
   }
 

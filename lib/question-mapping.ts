@@ -50,6 +50,23 @@ export function mapHandbookQuestion(question: string, previousAnswer?: string): 
   const asksNamedPersonGroup = question.match(/\b(?:what|which) group is ([a-z][a-z .'-]{1,48}) in\??$/i)?.[1]?.trim();
   if (asksNamedPersonGroup) return personGroupMapping(asksNamedPersonGroup.replace(/[.!?,]+$/, ""));
 
+  const scheduleIntent = /\b(schedule|timetable|timesheet|timing|timeline|breakdown|what time|when does|when is)\b/.test(normalized);
+  if (scheduleIntent) {
+    const day = normalized.match(/\b(?:day|d)\s*([1-3])\b/)?.[1]
+      ?? normalized.match(/\b(first|second|third) day\b/)?.[1]
+      ?? normalized.match(/\b(?:27|28|29)\s*(?:nov|11)\b/)?.[0];
+    const dayNumber = day === "first" || day === "27 nov" || day === "27 11" ? "1"
+      : day === "second" || day === "28 nov" || day === "28 11" ? "2"
+        : day === "third" || day === "29 nov" || day === "29 11" ? "3"
+          : day;
+    const dayLabel = dayNumber ? `Day ${dayNumber}` : "full camp";
+    return {
+      cacheKey: `camp-schedule-${dayNumber ?? "full"}-v1`,
+      question: `Break down the ${dayLabel} timetable from the camp overview PDF${dayNumber ? ` for day ${dayNumber} of 27-29 November 2026` : " for 27-29 November 2026"}. List the time, activity, location, and duration when provided, in chronological order.`,
+      guidance: "Use the file 2026-nov-zo-camp-overview-schedule-v5.pdf as the source for timetable details. Keep times exact, translate activity descriptions into clear English, include locations and durations where listed, and do not infer missing details. Cite the schedule PDF page.",
+    };
+  }
+
   const whoAmIGroupIntent = /\b(who is in my group|who s in my group|who are in my group|who in my group|what group am i in|which group am i in|find my group|my group)\b/.test(normalized);
   if (whoAmIGroupIntent) {
     const namedPerson = question.match(/\b(?:my name is|i am|i'm|im)\s+([a-z][a-z .'-]{1,48})/i)?.[1]?.trim();

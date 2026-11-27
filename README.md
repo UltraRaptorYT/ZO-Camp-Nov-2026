@@ -32,7 +32,7 @@ Generate a webhook secret with:
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-The original handbook PDF remains publicly downloadable from `public/`. Page JPEGs are generated into the ignored `public/handbook-pages/` directory before local development and each Vercel build. The bot processes private chats only. `/start`, `/help`, and a plain greeting show inline buttons for Stations 1-4, group lookup, asking a free-form question, or downloading the PDF; answers also include buttons for the next action. A reply to a bot answer supplies one turn of follow-up context without storing chat history. Register the webhook with `npm run bot:configure` after deploying (or starting a public local tunnel) so Telegram delivers both messages and button callbacks.
+The original handbook PDF remains publicly downloadable from `public/`. Page JPEGs are generated into the ignored `public/handbook-pages/` directory before local development and each Vercel build. The bot processes private chats only. `/start`, `/help`, and a plain greeting show inline buttons for Stations 1-4, group lookup, a full or per-day camp schedule breakdown, asking a free-form question, or downloading the handbook PDF; answers also include buttons for the next action. A reply to a bot answer supplies one turn of follow-up context without storing chat history. Register the webhook with `npm run bot:configure` after deploying (or starting a public local tunnel) so Telegram delivers both messages and button callbacks.
 
 ## Operations
 
