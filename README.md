@@ -22,6 +22,7 @@ Set these project environment variables in Vercel for the Production environment
 - `GEMINI_FILE_SEARCH_STORE` (printed by `npm run index:handbook`)
 - `TELEGRAM_TOKEN`
 - `TELEGRAM_WEBHOOK_SECRET`
+- `TELEGRAM_ADMIN_CHAT_ID` (optional; receives private message logs)
 - `APP_URL` (the deployed origin, such as `https://your-project.vercel.app`)
 
 Deploy the project, then run `npm run bot:configure` with the same values in `.env.local` and `APP_URL` set to the production origin. This registers `/api/telegram/webhook` with Telegram and configures the secret header.
@@ -39,4 +40,5 @@ The original handbook PDF remains publicly downloadable from `public/`. Page JPE
 - Add or update handbook files in `handbook/` or `public/`, then run `npm run index:handbook` and deploy. The command updates the configured Gemini store and refreshes the local index manifest.
 - Preview images are full PDF pages named by one-based PDF page number. The visible printed page number may differ.
 - `/start` and `/help` show the inline station menu. Questions with no cited page receive a no-evidence answer and no screenshot.
+- To receive a private log of each private-chat text message, start the bot as the admin, send `/id`, then set the returned ID as `TELEGRAM_ADMIN_CHAT_ID` in `.env.local` and Vercel. Redeploy after setting the Vercel variable. Logs include the sender's display name, username (if available), Telegram user ID, Singapore time, and message text.
 - Check Vercel function logs and compare Telegram round-trip times after deployment. Gemini free-tier quotas and model availability are subject to change.

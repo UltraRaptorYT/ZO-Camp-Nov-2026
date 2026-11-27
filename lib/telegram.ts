@@ -6,6 +6,17 @@ type TelegramResult<T> = {
   result?: T;
 };
 
+function telegramHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<i>$1</i>")
+    .replace(/(^|\n)\s*[-*]\s+/g, "$1• ")
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+}
+
 async function telegramCall<T>(method: string, payload: Record<string, unknown>): Promise<T> {
   const token = requiredEnv("TELEGRAM_TOKEN");
   let response: Response;
@@ -29,13 +40,17 @@ async function telegramCall<T>(method: string, payload: Record<string, unknown>)
 }
 
 export async function sendText(chatId: number, text: string): Promise<void> {
+  await telegramCall("sendMessage", { chat_id: chatId, text: telegramHtml(text), parse_mode: "HTML" });
+}
+
+export async function sendPlainText(chatId: number, text: string): Promise<void> {
   await telegramCall("sendMessage", { chat_id: chatId, text });
 }
 
 export type InlineKeyboard = { inline_keyboard: Array<Array<{ text: string; callback_data?: string; url?: string }>> };
 
 export async function sendMenuText(chatId: number, text: string, replyMarkup: InlineKeyboard): Promise<void> {
-  await telegramCall("sendMessage", { chat_id: chatId, text, reply_markup: replyMarkup });
+  await telegramCall("sendMessage", { chat_id: chatId, text: telegramHtml(text), parse_mode: "HTML", reply_markup: replyMarkup });
 }
 
 export async function answerCallbackQuery(callbackQueryId: string): Promise<void> {
@@ -49,5 +64,5 @@ export async function sendTyping(chatId: number): Promise<void> {
 export async function sendPageImage(chatId: number, fileName: string, pageNumber: number, caption: string): Promise<void> {
   const pageName = `page-${String(pageNumber).padStart(4, "0")}.jpg`;
   const photo = new URL(`/handbook-pages/${handbookFileSlug(fileName)}/${pageName}`, requiredEnv("APP_URL")).toString();
-  await telegramCall("sendPhoto", { chat_id: chatId, photo, caption });
+  await telegramCall("sendPhoto", { chat_id: chatId, photo, caption: telegramHtml(caption), parse_mode: "HTML" });
 }

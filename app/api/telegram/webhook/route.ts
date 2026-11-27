@@ -1,10 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
+import { after } from "next/server";
 import { answerFromHandbook } from "@/lib/answer";
 import { requiredEnv } from "@/lib/config";
 import {
   answerCallbackQuery,
   sendMenuText,
   sendPageImage,
+  sendPlainText,
   sendText,
   sendTyping,
   type InlineKeyboard,
@@ -17,6 +19,7 @@ type TelegramChat = { id: number; type: string };
 type TelegramMessage = {
   text?: string;
   chat?: TelegramChat;
+  from?: { id: number; first_name?: string; last_name?: string; username?: string };
   reply_to_message?: { text?: string; caption?: string; from?: { is_bot?: boolean } };
 };
 type TelegramCallbackQuery = {
@@ -130,8 +133,43 @@ function splitTelegramText(text: string, maxLength = 3600): string[] {
   return chunks.length > 0 ? chunks : [""];
 }
 
+function logIncomingMessage(message: TelegramMessage, chatId: number, text: string): void {
+  const configuredAdminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
+  if (!configuredAdminChatId || !/^-?\d+$/.test(configuredAdminChatId)) return;
+
+  const adminChatId = Number(configuredAdminChatId);
+  if (!Number.isSafeInteger(adminChatId)) return;
+
+  const sender = message.from;
+  const name = [sender?.first_name, sender?.last_name].filter(Boolean).join(" ") || "Unknown name";
+  const username = sender?.username ? `@${sender.username}` : "no username";
+  const timestamp = new Intl.DateTimeFormat("en-SG", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+    timeZone: "Asia/Singapore",
+  }).format(new Date());
+  const logMessage = [
+    "Incoming bot message",
+    `Time (Singapore): ${timestamp}`,
+    `From: ${name} (${username})`,
+    `Telegram user ID: ${sender?.id ?? chatId}`,
+    `Chat ID: ${chatId}`,
+    "Message:",
+    text,
+  ].join("\n");
+  const chunks = splitTelegramText(logMessage, 3500);
+
+  after(async () => {
+    for (const chunk of chunks) {
+      await sendPlainText(adminChatId, chunk).catch(() => undefined);
+    }
+  });
+}
+
 async function answerQuestion(chatId: number, question: string, previousAnswer?: string): Promise<void> {
-  await sendTyping(chatId).catch(() => undefined);
+  // Telegram's typing indicator and Gemini's retrieval can run together. Waiting
+  // for sendChatAction first added a full network round trip to every question.
+  void sendTyping(chatId).catch(() => undefined);
   const answer = await answerFromHandbook(question.slice(0, 2000), previousAnswer);
   const answerChunks = splitTelegramText(answer.text);
   for (const chunk of answerChunks.slice(0, -1)) await sendText(chatId, chunk);
@@ -229,6 +267,13 @@ export async function POST(request: Request) {
   const chat = message?.chat;
   const text = message?.text?.trim();
   if (!chat || chat.type !== "private" || !text) return Response.json({ ok: true });
+
+  logIncomingMessage(message, chat.id, text);
+
+  if (isCommand(text, "id")) {
+    await sendText(chat.id, `Your Telegram user/chat ID is ${chat.id}. Set this as TELEGRAM_ADMIN_CHAT_ID to receive private message logs.`);
+    return Response.json({ ok: true });
+  }
 
   if (isCommand(text, "start") || isCommand(text, "help") || isGreeting(text)) {
     await sendMenuText(chat.id, "Hello! This is the ZO Camp 2026 Nov Telegram bot. I can help you find information in the camp handbook. Tap a station, look up your group, break down the camp timings, or ask your own question.", menuKeyboard());

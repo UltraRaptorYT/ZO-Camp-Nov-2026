@@ -1,7 +1,10 @@
+import { findRosterGroupByName } from "@/lib/group-rosters";
+
 export type QuestionMapping = {
   cacheKey: string;
   question: string;
   guidance: string;
+  groupNumber?: string;
   clarification?: string;
 };
 
@@ -15,18 +18,21 @@ const groupInfo: Record<string, { house: string; key: string }> = {
 function groupMapping(groupNumber: string): QuestionMapping {
   const group = groupInfo[groupNumber];
   return {
-    cacheKey: `group-roster-${group.key}-v1`,
+    cacheKey: `group-roster-${group.key}-v2`,
     question: `Who is in group ${groupNumber}, ${group.house}? Include the students and facilitators listed in the handbook.`,
     guidance: `Use the Activity Groupings roster for Group ${groupNumber} - ${group.house}. Keep the names and roles faithful to the handbook and cite the roster PDF page.`,
+    groupNumber,
   };
 }
 
 function personGroupMapping(personName: string): QuestionMapping {
   const safeName = personName.trim().replace(/\s+/g, " ");
+  const matchingGroup = findRosterGroupByName(safeName);
   return {
-    cacheKey: `person-group-${safeName.toLowerCase()}-v1`,
+    cacheKey: `person-group-${safeName.toLowerCase()}-v2`,
     question: `Find ${safeName} in the handbook's Activity Groupings, identify their group and house, then list everyone in that group. If the name is not listed, say you could not find it.`,
     guidance: "Search the Activity Groupings roster pages for an exact, unique name. If multiple people match, ask for the full name. Do not infer a group from a partial or similar name. If there is one match, list that group's students and facilitators and cite the matching roster page.",
+    ...(matchingGroup ? { groupNumber: matchingGroup } : {}),
   };
 }
 
